@@ -14,7 +14,7 @@ It adds cars for offline play only.
 
 ## New in 1.2
 
-- **No folder to write down.** Valet learns the game's folder from the running game, so `s21carloader.ini` needs no `game=` line. If it can't, it looks for a folder near the mods folder that holds `game_scarlett_master.exe`, and a `game=` line still works. Tried on made-up folders, not yet in the game.
+- **No folder to write down.** Valet learns the game's folder from the running game, so `s21carloader.ini` needs no `game=` line. If it can't, it looks for a folder near the mods folder that holds `game_scarlett_master.exe`, and a `game=` line still works. Tried in Tequila with no line: the folder came from the layer. If nothing finds the game, a popup says what to write and where (tried outside the game only).
 - **Mod shop parts of a car's own**, `[part1]` to `[part24]` in `valet.ini`. Tried in Tequila: right names in the shop.
 - **A rear spoiler that moves with the speed**, `[spoiler]`. Tried in Tequila: it goes up while driving.
 - **Lamps** can keep lighting smoke, and a light can be told by its place on the joint. Not tried in the game.
