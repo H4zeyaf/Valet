@@ -9,6 +9,10 @@
  * them, the files on disk are never written. The signature check is switched off in memory when a patch needs it.
  * Built from carswap (the read hook, the patch format and the checks are those of carswap).
  *
+ * Fork: goes by what is in a module, not by its name, so it also works with native ports, whatever their program and
+ * layer are called. The game is the module with the signature check in it, file reads are watched in every module that
+ * makes them, and DirectStorage as well where it is loaded (dstorage.c).
+ *
  * Build: gcc -O2 -Wall -Wextra -shared -static -o s21carloader.dll s21carloader.c -luser32 -lpsapi
  */
 #include <stdarg.h>
@@ -30,6 +34,7 @@ typedef struct {
     uint32_t flags;
     int first, count;
     volatile LONG state; /* 0 not checked yet, 1 in use, 2 refused */
+    const uint8_t *data; /* the whole .carpatch in memory: where in the file a part's bytes are */
 } Patch;
 
 typedef struct {
@@ -231,6 +236,7 @@ static void load_patch(const wchar_t *path, const wchar_t *name) {
     p->flags = flags;
     p->first = g_count;
     p->count = (int)count;
+    p->data = d;
     for (int i = g_count; i < g_count + (int)count; i++) {
         Part *r = &g_parts[i];
         if (r->offset < g_first) g_first = r->offset;
@@ -245,24 +251,55 @@ static void load_patch(const wchar_t *path, const wchar_t *name) {
 
 /* mov al,[rdx+8]; test al,1; sete dl; jmp: "check this archive's signature?" (vicerpf, vicerpf_mods.cpp) */
 static const uint8_t k_check[] = {0x8A, 0x42, 0x08, 0xA8, 0x01, 0x0F, 0x94, 0xC2, 0xE9};
+/* the same, already turned off: another mod was first, or a port comes that way */
+static const uint8_t k_checked_off[] = {0x8A, 0x42, 0x08, 0xA8, 0x01, 0x30, 0xD2, 0x90, 0xE9};
 
-static void signature_check_off(uint8_t *base) {
+static int look_for_check(uint8_t *p, uint8_t *end, uint8_t **found) {
+    int matches = 0;
+    while (end - p >= (ptrdiff_t)sizeof k_check && (p = memchr(p, k_check[0], (size_t)(end - p) - sizeof k_check + 1))) {
+        if (!memcmp(p, k_check, sizeof k_check) || !memcmp(p, k_checked_off, sizeof k_check)) *found = p, matches++;
+        p++;
+    }
+    return matches;
+}
+
+/* how often the check is in the program at `base`; `found`: the last one. Every module is asked, also ones with pages
+ * that cannot be read, so it goes over the readable runs of each code section */
+static int find_signature_check(uint8_t *base, uint8_t **found) {
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
     IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
-    uint8_t *found = NULL;
     int matches = 0;
+    *found = NULL;
     for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) {
-        if (!(s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) || s[i].Misc.VirtualSize < sizeof k_check) continue;
-        uint8_t *p = base + s[i].VirtualAddress, *end = p + s[i].Misc.VirtualSize - sizeof k_check + 1;
-        MEMORY_BASIC_INFORMATION mem;
-        if (!VirtualQuery(p, &mem, sizeof mem) || mem.State != MEM_COMMIT) continue;
-        while (p < end && (p = memchr(p, k_check[0], (size_t)(end - p)))) {
-            if (memcmp(p, k_check, sizeof k_check) == 0) found = p, matches++;
-            p++;
+        if (!(s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        uint8_t *p = base + s[i].VirtualAddress, *end = p + s[i].Misc.VirtualSize, *run = NULL;
+        while (p < end) {
+            MEMORY_BASIC_INFORMATION mem;
+            if (!VirtualQuery(p, &mem, sizeof mem)) break;
+            uint8_t *next = (uint8_t *)mem.BaseAddress + mem.RegionSize;
+            if (next > end) next = end;
+            int readable = mem.State == MEM_COMMIT && !(mem.Protect & (PAGE_NOACCESS | PAGE_GUARD));
+            if (readable && !run) run = p;
+            if (run && (!readable || next >= end)) {
+                matches += look_for_check(run, readable ? next : p, found);
+                run = NULL;
+            }
+            p = next;
         }
     }
+    return matches;
+}
+
+static void signature_check_off(uint8_t *base) {
+    uint8_t *found;
+    int matches = find_signature_check(base, &found);
     if (matches != 1) {
         say("signature check: found %d times in the game, left alone", matches);
+        return;
+    }
+    if (!memcmp(found, k_checked_off, sizeof k_checked_off)) {
+        InterlockedExchange(&g_unsigned_ok, 1);
+        say("signature check: already off in the game (+0x%llX)", (unsigned long long)(found - base));
         return;
     }
     static const uint8_t no[3] = {0x30, 0xD2, 0x90}; /* xor dl,dl; nop: "no" */
@@ -545,19 +582,62 @@ typedef struct {
     ULONG size;
 } DllLoaded;
 
-/* a module of the program: if it is the game, as Larp maps it, it is prepared, once */
-static void module_seen(const wchar_t *name, size_t length, void *base, ULONG size) {
+/* a module of the program: if it is the game, it is prepared, once. The game is the big module with the signature check
+ * in it, whatever it is called: a DLL where a layer maps it, the program itself in a native port */
+static void module_seen(void *base, ULONG size) {
     static volatile LONG done;
-    if (done || length < 11 || _wcsnicmp(name, L"larp-image-", 11) != 0 || size < (64u << 20)) return;
+    uint8_t *found;
+    if (done || size < (64u << 20) || find_signature_check(base, &found) != 1) return;
     if (InterlockedExchange(&done, 1)) return;
     signature_check_off(base);
     start_watch(base);
 }
 
+/* ---- the reads ---- */
+
+static int g_need_unsigned;
+static volatile LONG g_streamed, g_tables; /* reads watched in some module, and in kernelbase */
+
+/* Puts read_hook in `module`'s import table in place of ntdll's NtReadFile, if it has it there. In the program and
+ * kernelbase as s21's loader does, whatever is there; in any other module only ntdll's own, so another mod's hook in
+ * its own table is left alone */
+static void watch_reads(HMODULE module, const wchar_t *name, size_t length) {
+    uint8_t *base = (uint8_t *)module;
+    if (!base) return;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    DWORD rva = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+    if (!rva) return;
+    int tables = module == GetModuleHandleW(L"kernelbase.dll"), ours = tables || module == GetModuleHandleW(NULL);
+    for (IMAGE_IMPORT_DESCRIPTOR *d = (IMAGE_IMPORT_DESCRIPTOR *)(base + rva); d->Name; d++) {
+        if (_stricmp((char *)base + d->Name, "ntdll.dll") != 0 || !d->OriginalFirstThunk) continue;
+        IMAGE_THUNK_DATA *names = (IMAGE_THUNK_DATA *)(base + d->OriginalFirstThunk);
+        IMAGE_THUNK_DATA *slots = (IMAGE_THUNK_DATA *)(base + d->FirstThunk);
+        for (; names->u1.AddressOfData; names++, slots++) {
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
+            IMAGE_IMPORT_BY_NAME *by = (IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData);
+            if (strcmp((char *)by->Name, "NtReadFile") != 0) continue;
+            DWORD old;
+            void **slot = (void **)&slots->u1.Function;
+            if (*slot == (void *)read_hook) return;
+            if (!ours && *slot != (void *)g_read) {
+                say("%.*ls: something else watches its file reads, left alone", (int)length, name);
+                return;
+            }
+            if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return;
+            InterlockedExchangePointer(slot, (void *)read_hook);
+            VirtualProtect(slot, sizeof *slot, old, &old);
+            InterlockedExchange(tables ? &g_tables : &g_streamed, 1);
+            say("file reads watched in %.*ls", (int)length, name);
+            return;
+        }
+    }
+}
+
 static VOID CALLBACK on_dll(ULONG reason, const DllLoaded *d, PVOID ctx) {
     (void)ctx;
     if (reason != 1 || !d->base_name || !d->base_name->Buffer) return;
-    module_seen(d->base_name->Buffer, d->base_name->Length / sizeof(wchar_t), d->base, d->size);
+    if (g_need_unsigned) module_seen(d->base, d->size);
+    watch_reads(d->base, d->base_name->Buffer, d->base_name->Length / sizeof(wchar_t));
 }
 
 /* Some launchers (larp-more-better) load their mods when the game is already mapped, though not started yet:
@@ -574,37 +654,14 @@ static void game_already_there(void) {
         wchar_t *name = wcsrchr(path, L'\\');
         name = name ? name + 1 : path;
         IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)((uint8_t *)all[i] + ((IMAGE_DOS_HEADER *)all[i])->e_lfanew);
-        module_seen(name, wcslen(name), all[i], nt->OptionalHeader.SizeOfImage);
+        if (g_need_unsigned) module_seen(all[i], nt->OptionalHeader.SizeOfImage);
+        watch_reads(all[i], name, wcslen(name));
     }
 }
 
 /* ---- startup ---- */
 
-/* Puts read_hook in `module`'s import table in place of ntdll's NtReadFile. */
-static int watch_reads(HMODULE module) {
-    uint8_t *base = (uint8_t *)module;
-    if (!base) return 0;
-    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
-    DWORD rva = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
-    if (!rva) return 0;
-    for (IMAGE_IMPORT_DESCRIPTOR *d = (IMAGE_IMPORT_DESCRIPTOR *)(base + rva); d->Name; d++) {
-        if (_stricmp((char *)base + d->Name, "ntdll.dll") != 0 || !d->OriginalFirstThunk) continue;
-        IMAGE_THUNK_DATA *names = (IMAGE_THUNK_DATA *)(base + d->OriginalFirstThunk);
-        IMAGE_THUNK_DATA *slots = (IMAGE_THUNK_DATA *)(base + d->FirstThunk);
-        for (; names->u1.AddressOfData; names++, slots++) {
-            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
-            IMAGE_IMPORT_BY_NAME *by = (IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData);
-            if (strcmp((char *)by->Name, "NtReadFile") != 0) continue;
-            DWORD old;
-            void **slot = (void **)&slots->u1.Function;
-            if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return 0;
-            InterlockedExchangePointer(slot, (void *)read_hook);
-            VirtualProtect(slot, sizeof *slot, old, &old);
-            return 1;
-        }
-    }
-    return 0;
-}
+#include "dstorage.c"
 
 /* Runs s21build.exe and waits for it: it rebuilds the patches only when the cars or their files changed. Its output
  * goes to s21carloader\s21build_sortie.txt. */
@@ -676,18 +733,18 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
     uint32_t flags = 0;
     for (int i = 0; i < g_patch_count; i++) flags |= g_patches[i].flags;
-    if (flags & NEEDS_UNSIGNED) {
-        typedef LONG(NTAPI * Register)(ULONG, VOID(CALLBACK *)(ULONG, const DllLoaded *, PVOID), PVOID, PVOID *);
-        Register reg = (Register)(void *)GetProcAddress(ntdll, "LdrRegisterDllNotification");
-        PVOID cookie;
-        if (!reg || reg(0, on_dll, NULL, &cookie) != 0) say("the game's loading cannot be followed");
-        game_already_there();
-    }
+    g_need_unsigned = (flags & NEEDS_UNSIGNED) != 0;
     g_read = (ReadFn)(void *)GetProcAddress(ntdll, "NtReadFile");
     if (!g_read) return TRUE;
-    int streamed = watch_reads(GetModuleHandleW(NULL)), tables = watch_reads(GetModuleHandleW(L"kernelbase.dll"));
+    typedef LONG(NTAPI * Register)(ULONG, VOID(CALLBACK *)(ULONG, const DllLoaded *, PVOID), PVOID, PVOID *);
+    Register reg = (Register)(void *)GetProcAddress(ntdll, "LdrRegisterDllNotification");
+    PVOID cookie;
+    if (!reg || reg(0, on_dll, NULL, &cookie) != 0) say("the game's loading cannot be followed");
+    game_already_there();
     /* should the graphics card stop, Larp then writes in logs\play.log the command it stopped at; nothing else changes */
     SetEnvironmentVariableW(L"LARP_D3D12_DRED", L"1");
-    say("ready (streamed reads: %s, table reads: %s)", streamed ? "yes" : "NO", tables ? "yes" : "NO");
+    say("ready (streamed reads: %s, table reads: %s)", g_streamed ? "yes" : "NO", g_tables ? "yes" : "NO");
+    if (g_need_unsigned && !g_unsigned_ok) say("signature check: not found in anything loaded so far");
+    ds_start(dir);
     return TRUE;
 }

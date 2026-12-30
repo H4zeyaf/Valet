@@ -1,230 +1,57 @@
-<p align="center">
-  <img src="assets/banner.png" alt="s21carloader">
-</p>
+# Valet
 
-<p align="center">
-  Add-on car loader for the <b>Vodka</b> and <b>LarpMoreBetter</b> launchers.<br>
-  Chargeur de voitures add-on pour les launchers <b>Vodka</b> et <b>LarpMoreBetter</b>.
-</p>
+Add-on car loader for GTA VI on PC: a version of [s21's CarLoader 1.3](https://github.com/Parricidium/s21carloader) that also works with the native ports of the game, shared with s21's OK. **All of the car loading is s21's work.**
 
-<p align="center">
-  <a href="../../releases/download/s21carloader-v1.3/s21carloader-1.3.zip"><img src="assets/btn_download.png" height="44" alt="Download s21carloader"></a>
-</p>
-<p align="center">
-  <a href="#install"><img src="assets/btn_install_en.png" height="44" alt="How to install"></a>
-  <a href="#installation"><img src="assets/btn_install_fr.png" height="44" alt="Comment installer"></a>
-  <a href="#use"><img src="assets/btn_use_en.png" height="44" alt="How to use"></a>
-  <a href="#utilisation"><img src="assets/btn_use_fr.png" height="44" alt="Utilisation"></a>
-</p>
+It adds cars in memory only, for offline play. Your game files are not changed.
 
-## Cars / Voitures
+## Install
 
-Each car needs the latest **s21carloader**: extract the car's zip into the launcher's folder, like the loader.<br>
-Chaque voiture a besoin de la dernière version de **s21carloader** : extrais le zip de la voiture dans le dossier du launcher, comme le chargeur.
+1. Close the game.
+2. If you have s21's CarLoader: delete s21carloader.dll from your mods folder (and s21carloader_ds.dll, if you
+   have one). Two loaders must never be there together.
+3. Copy the contents of this "mods" folder into your mods folder:
 
-<table>
-  <tr>
-    <td width="33%" align="center" valign="top">
-      <img src="assets/cars/205evo2_front.jpg" alt="Peugeot 205 Turbo 16 Evo 2"><br>
-      <b>Peugeot 205 Turbo 16 Evo 2</b><br>
-      <code>205evo2</code><br>
-      Menyoo: <code>0xC096617F4AA27449</code><br><br>
-      <a href="../../releases/download/205evo2-v1.1/205evo2-1.1.zip"><img src="assets/btn_car_download.png" height="36" alt="Download the 205"></a>
-    </td>
-    <td width="33%" align="center" valign="top">
-      <img src="assets/cars/deltas4_front.jpg" alt="Lancia Delta S4"><br>
-      <b>Lancia Delta S4</b><br>
-      <code>deltas4</code><br>
-      Menyoo: <code>0x1F9A11715763C3BA</code><br><br>
-      <a href="../../releases/download/deltas4-v1.1/deltas4-1.1.zip"><img src="assets/btn_car_download.png" height="36" alt="Download the Delta S4"></a>
-    </td>
-    <td width="33%" align="center" valign="top">
-      <img src="assets/cars/golfgti_front.jpg" alt="Volkswagen Golf GTI 1983"><br>
-      <b>Volkswagen Golf GTI 1983</b><br>
-      <code>golfgti</code><br>
-      Menyoo: <code>0xFDD573AB679C0CC6</code><br><br>
-      <a href="../../releases/download/golfgti-v1.2/golfgti-1.2.zip"><img src="assets/btn_car_download.png" height="36" alt="Download the Golf"></a>
-    </td>
-  </tr>
-</table>
+       mods\valet.dll
+       mods\s21carloader\s21build.exe
 
-<p align="center"><sub>In Menyoo, spawn the car with its Menyoo code (0x...) under each car / Dans Menyoo, fais apparaître la voiture avec son code Menyoo (0x...) sous chaque voiture.</sub></p>
+   The folder keeps the name s21carloader, so your settings (s21carloader.ini) stay as they are.
+4. Cars install as before: the car's folder and its .dll in the same mods folder. They need no change.
+5. Start the game. The first start takes longer while the cars are built.
 
-<details>
-  <summary>More pictures / Plus d'images</summary>
-  <p align="center">
-    <img src="assets/cars/205evo2_rear.jpg" width="32%" alt="Peugeot 205 Turbo 16, rear">
-    <img src="assets/cars/deltas4_rear.jpg" width="32%" alt="Lancia Delta S4, rear">
-    <img src="assets/cars/golfgti_rear.jpg" width="32%" alt="Volkswagen Golf GTI, rear">
-  </p>
-</details>
+## Needs
 
----
+- Your own copy of the game, with the original game_scarlett_master.exe.
+- A layer that loads DLL mods.
 
-## English
+## What it does that 1.3 doesn't
 
-### What it does
+- Finds the game by what is in it, not by the name of a program or layer.
+- Watches the file reads of every module, also ones loaded later.
+- Serves reads made with DirectStorage too.
+- Works when the signature check is already off.
 
-- Adds new cars **as add-ons**: every original car stays, and nothing replaces anything.
-- **The game's files are never modified.** Cars are added in memory while the game reads its files.
-- **One switch per car** in the launcher's *Mods* tab. Turn a car on or off without touching the others.
-- **Builds itself.** At launch, `s21build.exe` combines the enabled cars with the game's own lists, read from *your* game. This takes about 10 seconds the first time and whenever you change which cars are enabled. Otherwise it's instant.
-- Offline / single player only.
+## Tried with
 
-### Requirements
+- LarpMoreBetter 0.9.1: cars loaded and in the game's lists.
+- Tequila 0.8.2 (native renderer), Darner v2026.12.28.01, VODKA Continued 1.1.4: the log shows all patches in use.
+- LarpMoreBetter 0.8.1: only tried on a stand-in without the game. 1.3 works there.
 
-- The **Vodka** or **LarpMoreBetter** launcher.
-- Game build **1.0.2.1**, the build it was made and tested on. On another build, the loader leaves the files as they are and writes the reason in its log.
-- A trainer that spawns vehicles, for example Menyoo (it spawns a car by its Menyoo code, 0x...).
+Parts of a car that need a script hook (ViceHook), such as names and parked cars, still need one.
 
-### Install
+## If something is wrong
 
-1. Download **`s21carloader-1.3.zip`** from the [Releases](../../releases) page.
-2. Extract it into your launcher's folder, so that its `mods` folder merges with the launcher's `mods` folder:
-   ```
-   <launcher>\mods\s21carloader.dll
-   <launcher>\mods\s21carloader\s21build.exe
-   ```
-3. Download one or more cars (see [Cars](#cars--voitures), at the top) and extract them the same way:
-   ```
-   <launcher>\mods\golfgti.dll
-   <launcher>\mods\golfgti\...
-   ```
-4. Start the game through the launcher. The first start takes about 10 seconds longer.
+Look in mods\s21carloader\s21carloader.log. A working start has "signature check off in memory" (or "already off")
+and "ready (streamed reads: yes, table reads: yes)". If the cars could not be built, the reason is in
+mods\s21carloader\s21build_sortie.txt.
 
-> [!IMPORTANT]
-> **Game folder.** The loader finds the game by itself only if your folders look like this (folder names can differ, except `game`):
-> ```
-> Grand Theft Auto VI\
-> ├── game\           <- holds game_scarlett_master.exe
-> └── <launcher>\
->     └── mods\
-> ```
-> Otherwise it stops with **`s21build: the game's folder is not found`**. Then:
-> 1. Find the folder that holds **`game_scarlett_master.exe`**.
-> 2. Create the file **`<launcher>\mods\s21carloader\s21carloader.ini`** with this line and your own path:
->    ```
->    game=D:\path\to\your\game
->    ```
->    Since 1.3, quotes, the path of `game_scarlett_master.exe` itself, a hidden `.txt` extension and any Notepad encoding are all accepted.
-> 3. If it is still not found, open `mods\s21carloader\s21build_sortie.txt`: it lists every folder that was tried and why it was not the right one.
->
-> If your folders already look like the picture above, you need no `.ini` file.
+To go back: delete valet.dll and put s21carloader.dll back.
 
-### Use
+## Build
 
-- **Enable or disable a car**: in the launcher's *Mods* tab, switch `<car>.dll` on or off.
-- **Spawn a car**: in Menyoo, run the car's script (each car's zip puts one in `menyooStuff\scripts\`), or spawn it with its Menyoo code (0x..., listed in [Cars](#cars--voitures)).
-- ⚠️ **Before you disable a car that you own in the game** (bought, or parked in a garage), sell it or get rid of it, then save. Otherwise loading ends on a black screen, because the save asks for a car that is no longer there. To recover, switch the car back on.
+With MinGW-w64 gcc, from the repository's folder (`s21carloader.c` takes in `dstorage.c`):
 
-### Logs
+```
+gcc -O2 -Wall -Wextra -shared -static -s -o valet.dll src/loader/s21carloader.c -luser32 -lpsapi
+```
 
-- `mods\s21carloader\s21carloader.log`: what the loader did (the previous run is kept as `s21carloader_avant.log`).
-- `mods\s21carloader\s21build_sortie.txt` and `mods\s21carloader\cache\s21build.log`: the last build.
-
-### Uninstall
-
-Delete `mods\s21carloader.dll`, the `mods\s21carloader` folder, and each car's `<car>.dll` and `<car>` folder.
-
-### For car makers
-
-A car is a switch `<car>.dll` (an empty DLL) and a folder `<car>\` holding `s21car.json` and the car's files: models, sheets, its parts of the shared lists, and optional texture patches. Files that start from one of the game's own files carry only the changes (`S21DIFF1`, `S21PTCH1`). The loader rebuilds them from the player's game, so a car package never contains the game's data.
-
-### Build from source
-
-The source is in [`src/`](src):
-- `src/loader/`: `s21carloader.dll` and the per-car switch, in C. Build them with MinGW-w64 GCC:
-  - `gcc -O2 -Wall -Wextra -shared -static -o s21carloader.dll s21carloader.c -luser32 -lpsapi`
-  - `gcc -O2 -Wall -Wextra -shared -static -s -o <car>.dll s21car_switch.c`
-- `src/builder/`: `s21build.exe`, in Rust: `cargo build --release --locked`. It includes a copy of [vicerpf-core](https://github.com/0x000NULL/vicerpf) 0.2.1 (MIT) with the changes s21carloader needs (adding entries to an archive).
-
-No game data or key is in the source: the keys are read from the player's own game program while it runs.
-
----
-
-## Français
-
-### Ce que ça fait
-
-- Ajoute de nouvelles voitures **en add-on** : toutes les voitures d'origine restent, rien n'est remplacé.
-- **Les fichiers du jeu ne sont jamais modifiés.** Les voitures sont ajoutées en mémoire pendant que le jeu lit ses fichiers.
-- **Un interrupteur par voiture** dans l'onglet *Mods* du launcher. On allume ou on coupe une voiture sans toucher aux autres.
-- **Il se construit tout seul.** Au lancement, `s21build.exe` combine les voitures activées avec les listes du jeu, lues dans *ton* jeu. Ça prend environ 10 secondes la première fois et à chaque changement de voitures activées. Sinon, c'est instantané.
-- Hors ligne / solo uniquement.
-
-### Prérequis
-
-- Le launcher **Vodka** ou **LarpMoreBetter**.
-- La version **1.0.2.1** du jeu, celle sur laquelle il a été fait et testé. Sur une autre version, le chargeur laisse les fichiers tels quels et écrit pourquoi dans son journal.
-- Un trainer qui fait apparaître un véhicule, par exemple Menyoo (il fait apparaître une voiture par son code Menyoo, 0x...).
-
-### Installation
-
-1. Télécharge **`s21carloader-1.3.zip`** depuis la page [Releases](../../releases).
-2. Extrais-le dans le dossier de ton launcher, pour que son dossier `mods` se fonde avec le dossier `mods` du launcher :
-   ```
-   <launcher>\mods\s21carloader.dll
-   <launcher>\mods\s21carloader\s21build.exe
-   ```
-3. Télécharge une ou plusieurs voitures (voir [Voitures](#cars--voitures), en haut) et extrais-les de la même façon :
-   ```
-   <launcher>\mods\golfgti.dll
-   <launcher>\mods\golfgti\...
-   ```
-4. Lance le jeu par le launcher. Le premier lancement prend environ 10 secondes de plus.
-
-> [!IMPORTANT]
-> **Dossier du jeu.** Le chargeur ne trouve le jeu tout seul que si tes dossiers sont rangés comme ça (les noms peuvent changer, sauf `game`) :
-> ```
-> Grand Theft Auto VI\
-> ├── game\           <- contient game_scarlett_master.exe
-> └── <launcher>\
->     └── mods\
-> ```
-> Sinon il s'arrête avec **`s21build: the game's folder is not found`**. Dans ce cas :
-> 1. Trouve le dossier qui contient **`game_scarlett_master.exe`**.
-> 2. Crée le fichier **`<launcher>\mods\s21carloader\s21carloader.ini`** avec cette ligne et ton propre chemin :
->    ```
->    game=D:\chemin\vers\ton\jeu
->    ```
->    Depuis la 1.3, les guillemets, le chemin de `game_scarlett_master.exe` lui-même, une extension `.txt` cachée et tous les encodages du Bloc-notes sont acceptés.
-> 3. S'il n'est toujours pas trouvé, ouvre `mods\s21carloader\s21build_sortie.txt` : il liste chaque dossier essayé et pourquoi ce n'était pas le bon.
->
-> Si tes dossiers sont déjà rangés comme sur le schéma, tu n'as besoin d'aucun fichier `.ini`.
-
-### Utilisation
-
-- **Activer ou couper une voiture** : dans l'onglet *Mods* du launcher, active ou désactive `<voiture>.dll`.
-- **Faire apparaître une voiture** : dans Menyoo, lance le script de la voiture (le zip de chaque voiture en met un dans `menyooStuff\scripts\`), ou fais-la apparaître avec son code Menyoo (0x..., indiqué dans [Voitures](#cars--voitures)).
-- ⚠️ **Avant de couper une voiture que tu possèdes dans le jeu** (achetée, ou garée dans un garage), vends-la ou débarrasse-t'en, puis sauvegarde. Sinon le chargement finit sur un écran noir, parce que la sauvegarde réclame une voiture qui n'est plus là. Pour t'en sortir, rallume la voiture.
-
-### Journaux
-
-- `mods\s21carloader\s21carloader.log` : ce qu'a fait le chargeur (le lancement précédent est gardé dans `s21carloader_avant.log`).
-- `mods\s21carloader\s21build_sortie.txt` et `mods\s21carloader\cache\s21build.log` : la dernière construction.
-
-### Désinstallation
-
-Supprime `mods\s21carloader.dll`, le dossier `mods\s21carloader`, et pour chaque voiture son `<voiture>.dll` et son dossier `<voiture>`.
-
-### Pour les créateurs de voitures
-
-Une voiture, c'est un interrupteur `<voiture>.dll` (une DLL vide) et un dossier `<voiture>\` qui contient `s21car.json` et les fichiers de la voiture : modèles, fiches, sa part des listes communes, et des retouches de textures si besoin. Les fichiers qui partent d'un fichier du jeu ne contiennent que les changements (`S21DIFF1`, `S21PTCH1`). Le chargeur les reconstruit à partir du jeu du joueur, donc un paquet de voiture ne contient jamais les données du jeu.
-
-### Compiler soi-même
-
-Le code est dans [`src/`](src) :
-- `src/loader/` : `s21carloader.dll` et l'interrupteur de chaque voiture, en C. À compiler avec GCC MinGW-w64 :
-  - `gcc -O2 -Wall -Wextra -shared -static -o s21carloader.dll s21carloader.c -luser32 -lpsapi`
-  - `gcc -O2 -Wall -Wextra -shared -static -s -o <voiture>.dll s21car_switch.c`
-- `src/builder/` : `s21build.exe`, en Rust : `cargo build --release --locked`. Il contient une copie de [vicerpf-core](https://github.com/0x000NULL/vicerpf) 0.2.1 (MIT), avec les changements dont s21carloader a besoin (ajouter des entrées à une archive).
-
-Le code ne contient aucune donnée du jeu ni aucune clé : les clés sont lues dans le programme du jeu du joueur, pendant qu'il tourne.
-
----
-
----
-
-Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-<!-- portwatch-verify-d1sallqt0ay9 -->
+`s21build.exe` is s21's, unchanged; its source is in `src/builder`. Licences of what it is built from: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
