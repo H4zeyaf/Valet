@@ -1,8 +1,16 @@
 # Valet
 
-Add-on car loader for GTA VI on PC: a version of [s21's CarLoader 1.3](https://github.com/Parricidium/s21carloader) that also works with the native ports of the game, shared with s21's OK. **All of the car loading is s21's work.**
+**Add-on cars made easy: build your car once, and it loads under the old layers and the native ports alike.** No patching for each port, no second plugin, no replacing game files. A car is one folder and one small `.dll` in your mods folder.
 
-It adds cars in memory only, for offline play. Your game files are not changed.
+Valet is a version of [s21's CarLoader 1.3](https://github.com/Parricidium/s21carloader) for GTA VI on PC, shared with s21's OK. **All of the car loading is s21's work**; Valet makes it work with the native ports too.
+
+## For modders
+
+- **One release for your car.** Cars made for CarLoader work unchanged: the same folder, the same `s21car.json`.
+- **No port to chase.** The game is found by what is in it, not by the name of a program or layer.
+- **Nothing to swap out.** Cars are added in memory, beside the game's own; your game files stay as they are.
+
+It adds cars for offline play only.
 
 ## Install
 
