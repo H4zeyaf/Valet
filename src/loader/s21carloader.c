@@ -663,14 +663,23 @@ static void game_already_there(void) {
 
 #include "dstorage.c"
 #include "features.c"
+#include "game_dir.c"
 
 /* Runs s21build.exe and waits for it: it rebuilds the patches only when the cars or their files changed. Its output
  * goes to s21carloader\s21build_sortie.txt. */
 static void build_patches(const wchar_t *dir) {
-    wchar_t exe[MAX_PATH + 300], line[2 * MAX_PATH + 400], out[MAX_PATH + 300];
+    wchar_t exe[MAX_PATH + 300], line[2 * MAX_PATH + GAME_PATH + 400], out[MAX_PATH + 300], game[GAME_PATH];
     _snwprintf(exe, MAX_PATH + 300, L"%ls\\s21carloader\\s21build.exe", dir);
     _snwprintf(out, MAX_PATH + 300, L"%ls\\s21carloader\\s21build_sortie.txt", dir);
-    _snwprintf(line, 2 * MAX_PATH + 400, L"\"%ls\" \"%ls\"", exe, dir);
+    const char *how;
+    if (find_game_dir(dir, game, &how)) {
+        _snwprintf(line, 2 * MAX_PATH + GAME_PATH + 399, L"\"%ls\" \"%ls\" \"%ls\"", exe, dir, game);
+        say("game folder (%s): %ls", how, game);
+    } else {          /* the builder has its own ways: the game= line, or a folder named game beside */
+        _snwprintf(line, 2 * MAX_PATH + GAME_PATH + 399, L"\"%ls\" \"%ls\"", exe, dir);
+        say("game folder: not learnt from the game, left to s21build.exe");
+    }
+    line[2 * MAX_PATH + GAME_PATH + 399] = 0;
     if (GetFileAttributesW(exe) == INVALID_FILE_ATTRIBUTES) {
         say("s21build.exe is missing: the patches already built are used");
         return;

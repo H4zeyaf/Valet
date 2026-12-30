@@ -12,7 +12,16 @@ Valet is a version of [s21's CarLoader 1.3](https://github.com/Parricidium/s21ca
 
 It adds cars for offline play only.
 
-## New in 1.1: cars with their own catalogue item
+## New in 1.2
+
+- **No folder to write down.** Valet learns the game's folder from the running game, so `s21carloader.ini` needs no `game=` line. If it can't, it looks for a folder near the mods folder that holds `game_scarlett_master.exe`, and a `game=` line still works. Tried on made-up folders, not yet in the game.
+- **Mod shop parts of a car's own**, `[part1]` to `[part24]` in `valet.ini`. Tried in Tequila: right names in the shop.
+- **A rear spoiler that moves with the speed**, `[spoiler]`. Tried in Tequila: it goes up while driving.
+- **Lamps** can keep lighting smoke, and a light can be told by its place on the joint. Not tried in the game.
+
+The new things are described in [docs/valet-ini.md](docs/valet-ini.md).
+
+## From 1.1: cars with their own catalogue item
 
 A car no longer has to borrow one of the few unused items of the game. It names its own in a `valet.ini`, and Valet adds it in memory: registering at a Pay 'n' Spray, the mod shop, the price and the name. No code of your own: the car's `.dll` stays an empty switch (`src/loader/s21car_switch.c`). Engine sound, gauges, a soft top and lamps can be asked for in the same file.
 
@@ -27,7 +36,7 @@ A car no longer has to borrow one of the few unused items of the game. It names 
 1. Close the game.
 2. If you have s21's CarLoader: delete s21carloader.dll from your mods folder (and s21carloader_ds.dll, if you
    have one). Two loaders must never be there together.
-3. Get `Valet-1.1.zip` from [Releases](../../releases) and copy the contents of its `mods` folder into your mods folder:
+3. Get the newest `Valet` zip from [Releases](../../releases) and copy the contents of its `mods` folder into your mods folder:
 
        mods\valet.dll
        mods\s21carloader\s21build.exe

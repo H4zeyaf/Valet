@@ -9,6 +9,7 @@
  *   glow     more points of light than the shared list of models has room for
  *   item     the car's OWN catalogue item: a new one, added to the game's item list and price lists, so that no unused
  *            entry of the game has to be borrowed. Mod shop slots come with the kind of the item it is copied from.
+ *   parts    mod shop parts of the car's own: [part1] to [part24], each with an item of its own that names the part
  *   names    brand, model and item name, through a script hook (ViceHook or VISE) if one is there
  *
  * No code is changed unless its bytes are exactly the ones this was read from (Xbox Series 1.0.2.1). Nothing handed to
@@ -24,7 +25,7 @@
 #include <ctype.h>
 
 enum { F_CARS = 16, F_WORDS = 8, F_LAMPS = 96, F_GROUPS = 8, F_BARS = 64, F_SPOTS = 4000 };
-typedef struct { uint32_t lamp; int group; float lumens, reach, along, across; } FLamp;
+typedef struct { uint32_t lamp; int group; float lumens, reach, along, across; int smoke, placed; float at[3]; } FLamp;          /* placed: only the light with that offset on its joint */
 typedef struct { uint32_t lamp; uint16_t first, n; } FBar;
 typedef struct { uint32_t text; char words[64]; } FWord;
 typedef struct {
@@ -39,14 +40,21 @@ typedef struct {
     uint8_t *line, *points, *table; int glow_bad, glow_told;
     int item_told, item_bad, id_told, unlock_told;
     char id[96];                                      /* the item's internal name: its code is the hash of it */
+    int spoiler, spoiler_on; float hinge[3], cruise, brake, up, down, air;          /* the joint it hangs on (0: none), degrees, km/h */
 } FCar;
 static FCar *f_cars;
 static int f_count;
+#define F_PARTS 64          /* mod shop parts of the cars' own: each has an item like a car's, nothing else of FCar is used */
+static FCar *f_parts;
+static int f_part_count;
 
 /* can these bytes be read? Through the system: says no instead of crashing */
 static int f_peek(const void *p, void *out, size_t n) { SIZE_T got = 0; return p && ReadProcessMemory(GetCurrentProcess(), p, out, n, &got) && got == n; }
 static int f_poke(void *p, const void *v, size_t n) { SIZE_T w = 0; return WriteProcessMemory(GetCurrentProcess(), p, v, n, &w) && w == n; }
 
+#define peek f_peek
+#include "spoiler.h"          /* the same file as src/car-tools/spoiler.h of the car tools */
+#undef peek
 static uint32_t f_name_code(const char *s) {
     uint32_t h = 0;
     for (; *s; ++s) { h += (uint8_t)tolower((unsigned char)*s); h += h << 10; h ^= h >> 6; }
@@ -79,10 +87,11 @@ static void f_lights_file(FCar *c, const char *path, const char *players) {
     FILE *f = fopen(path, "r"); char line[200], g[F_GROUPS][32], v[32]; int groups = 0;
     if (!f) return;
     while (fgets(line, sizeof line, f)) {
-        FLamp l;
+        FLamp l; int got;
+        memset(&l, 0, sizeof l);
         if (groups < F_GROUPS && sscanf(line, "group %31s", g[groups]) == 1) { ++groups; continue; }
-        if (c->n_lamps < F_LAMPS && sscanf(line, "lamp %x %d %f %f %f %f", &l.lamp, &l.group, &l.lumens, &l.reach, &l.along, &l.across) == 6
-            && l.group >= 0 && l.group < groups) c->lamps[c->n_lamps++] = l;
+        got = sscanf(line, "lamp %x %d %f %f %f %f %d %f %f %f", &l.lamp, &l.group, &l.lumens, &l.reach, &l.along, &l.across, &l.smoke, l.at, l.at + 1, l.at + 2); l.placed = got == 10;
+        if (c->n_lamps < F_LAMPS && (got == 6 || got == 7 || got == 10) && l.group >= 0 && l.group < groups) c->lamps[c->n_lamps++] = l;
     }
     fclose(f);
     for (int i = 0; i < groups; ++i) {
@@ -137,6 +146,12 @@ static int f_read_car(FCar *c, const char *mods, const char *name) {
     c->gauges = atoi(v) && c->donor;
     f_ini(ini, "roof", "on", "0", v, sizeof v);
     c->roof = atoi(v) != 0;
+    f_ini(ini, "spoiler", "parent", "0", v, sizeof v); c->spoiler = atoi(v);
+    f_ini(ini, "spoiler", "hinge", "", v, sizeof v);
+    if (c->spoiler > 0 && sscanf(v, "%f %f %f", c->hinge, c->hinge + 1, c->hinge + 2) != 3) { say("%s: [spoiler] needs hinge=x y z, it stays as the game moves it", name); c->spoiler = 0; }
+    { static const char *const key[] = {"cruise", "brake", "up", "down", "air"}, *const usual[] = {"16", "26.5", "65", "50", "50"}; float *const to[] = {&c->cruise, &c->brake, &c->up, &c->down, &c->air};
+      for (int i = 0; i < 5; ++i) { f_ini(ini, "spoiler", key[i], usual[i], v, sizeof v); *to[i] = (float)atof(v); } }
+    f_setting(players, ini, "spoiler", "on", "1", v, sizeof v); c->spoiler_on = atoi(v) != 0;
     f_ini(ini, "item", "id", "", c->id, sizeof c->id);
     c->item = (uint32_t)f_hex(ini, "item", "code");
     if (*c->id && c->item && c->item != f_name_code(c->id)) { say("%s: [item] code %08x is not the hash of id %s (%08x), no item of its own", name, c->item, c->id, f_name_code(c->id)); c->item = 0; *c->id = 0; }
@@ -153,6 +168,14 @@ static int f_read_car(FCar *c, const char *mods, const char *name) {
         char *end; uint32_t code = strtoul(v, &end, 16); while (*end == ' ') ++end;
         f_word(c, code, end);
     }
+    for (int i = 1; i <= 24 && (f_parts || (f_parts = calloc(F_PARTS, sizeof *f_parts))) && f_part_count < F_PARTS; ++i) {          /* [part1] id, part, copy, name */
+        FCar *q = f_parts + f_part_count; snprintf(key, sizeof key, "part%d", i); memset(q, 0, sizeof *q);
+        f_ini(ini, key, "id", "", q->id, sizeof q->id); if (!*q->id) continue;
+        q->item = f_name_code(q->id); q->kit = (uint32_t)f_hex(ini, key, "part"); q->item_from = q->price_from = (uint32_t)f_hex(ini, key, "copy");
+        snprintf(q->name, sizeof q->name, "%.40s: %.16s", c->name, key);
+        if (!q->kit || !q->item_from) { say("%s: needs id, part and copy, left out", q->name); continue; }
+        f_ini(ini, key, "name", "", v, sizeof v); f_word(q, q->item, v); ++f_part_count;
+    }
     snprintf(path, sizeof path, "%s\\%s\\valet_lights.txt", mods, name);
     f_lights_file(c, path, players);
     snprintf(path, sizeof path, "%s\\%s\\valet_glow.txt", mods, name);
@@ -163,7 +186,7 @@ static int f_read_car(FCar *c, const char *mods, const char *name) {
 static void f_read_cars(const char *mods) {
     char pattern[MAX_PATH * 3], path[MAX_PATH * 4]; WIN32_FIND_DATAA d; HANDLE h;
     if (!f_cars && !(f_cars = calloc(F_CARS, sizeof *f_cars))) return;
-    f_count = 0;
+    f_count = f_part_count = 0;
     snprintf(pattern, sizeof pattern, "%s\\*", mods);
     if ((h = FindFirstFileA(pattern, &d)) == INVALID_HANDLE_VALUE) return;
     do {
@@ -276,14 +299,19 @@ static uint16_t f_half(float v) {          /* for sizes and strengths: 0, or 0.0
     uint32_t u; int e; if (!(v > 0.0001f)) return 0; memcpy(&u, &v, 4); u += 0x1000; e = (int)(u >> 23) - 112; return e > 30 ? 0x7bff : e < 1 ? 0 : (uint16_t)(e << 10 | (u >> 13 & 0x3ff));
 }
 static float f_whole(uint16_t h) { uint32_t u = (h & 0x7fffu) << 13; float v; if (!(h & 0x7c00)) return 0; u += 112u << 23; memcpy(&v, &u, 4); return v; }
+static int f_there(const FLamp *l, const uint32_t *row) {          /* a lamp's code can be one the game's own cars have too: then the place on the joint, row +48, says whose it is */
+    float p[3]; if (!l->placed) return 1; memcpy(p, row + 12, 12);
+    for (int i = 0; i < 3; ++i) { const float d = p[i] - l->at[i]; if (!(d > -.0002f && d < .0002f)) return 0; }
+    return 1;
+}
 static void f_made(uint8_t *light, const uint32_t *row) {          /* the light just made, and the car's row for it: lamp first */
     FCar *c = NULL; FLamp *l = NULL; uint32_t f; uint16_t h; float v;
     for (int i = 0; i < f_count && !l; ++i)
-        for (int j = 0; j < f_cars[i].n_lamps; ++j) if (f_cars[i].lamps[j].lamp == row[0]) { c = f_cars + i; l = c->lamps + j; break; }
+        for (int j = 0; j < f_cars[i].n_lamps; ++j) if (f_cars[i].lamps[j].lamp == row[0] && f_there(f_cars[i].lamps + j, row)) { c = f_cars + i; l = c->lamps + j; break; }
     if (!l) return;
     v = l->lumens * c->strength[l->group]; memcpy(light + 0x2c, &v, 4); memcpy(light + 0xc, &l->reach, 4);
     h = f_half(l->along); memcpy(light + 0xc0, &h, 2); h = f_half(l->across); memcpy(light + 0xc2, &h, 2);
-    memcpy(&f, light + 0x98, 4); f = (f | 0x800000u) & ~0x40000u; memcpy(light + 0x98, &f, 4);          /* not on smoke and glass; no cutting plane */
+    memcpy(&f, light + 0x98, 4); f = (l->smoke ? f : f | 0x800000u) & ~0x40000u; memcpy(light + 0x98, &f, 4);          /* not on smoke and glass; no cutting plane */
     if (c->haze != 1) for (int i = 0xe0; i <= 0xe2; i += 2) { memcpy(&h, light + i, 2); h = f_half(f_whole(h) * c->haze); memcpy(light + i, &h, 2); }
 }
 static void f_lights(uint8_t *b) {
@@ -337,6 +365,7 @@ static uint8_t *f_copy(const void *from, size_t n) {
     return m;
 }
 static void f_rename(uint8_t *at, uint32_t from, uint32_t code) { if (!memcmp(at, &from, 4)) memcpy(at, &code, 4); }
+static uint32_t f_label;          /* not 0: the text that names the new item in shops (a mod shop part's own; its words come from [part] name) */
 static int f_own_data(uint8_t *row, int size, uint32_t from, uint32_t code) {
     const int at = size == 48 ? 0x10 : 0x20, entry = size == 48 ? 24 : 32; uint8_t *old, *entries; uint16_t n;
     if (size != 48 && size != 64) return 1;          /* the other lines lead to nothing that names an item */
@@ -350,6 +379,7 @@ static int f_own_data(uint8_t *row, int size, uint32_t from, uint32_t code) {
         if (!codes || !m) continue;
         if (m > 256 || !(codes = f_copy(codes, 4u * m))) return 0;
         for (int j = 0; j < m; ++j) f_rename(codes + 4 * j, from, code);
+        { uint32_t key; memcpy(&key, e, 4); if (f_label && (key == 0x1e32a1bb || key == 0x73186832)) for (int j = 0; j < m; ++j) memcpy(codes + 4 * j, &f_label, 4); }          /* its name, long and short */
         memcpy(e + 8, &codes, 8);
     }
     memcpy(row + at, &entries, 8);
@@ -452,9 +482,10 @@ static int f_unlock(uint8_t *b, uint32_t code, uint32_t like) {
 static void f_items(uint8_t *b) {
     uint8_t *cat, *db;
     if (!f_peek(b + CATALOGUE, &cat, 8) || !cat || !f_peek(b + PRICES, &db, 8) || !db) return;
-    for (int i = 0; i < f_count; ++i) {
-        FCar *c = f_cars + i; int item, price = 2, shop = 2; uint32_t like;
+    for (int i = 0; i < f_count + f_part_count; ++i) {
+        FCar *c = i < f_count ? f_cars + i : f_parts + i - f_count; int item, price = 2, shop = 2; uint32_t like;
         if (!c->item || c->item_bad >= 120) continue;
+        f_label = i >= f_count && c->n_words ? c->item : 0;
         like = c->price_from ? c->price_from : c->item_from;          /* an item that can be registered and sold */
         if (c->price_from) {          /* prices first: an item without a price can't be registered */
             price = f_append(db + 0x30, PRICE_ROW, c->item, c->price_from, 0);
@@ -546,6 +577,8 @@ static void f_name_script(int which) {
         int n = 0, all = 0;
         for (int c = 0; h.textLabelSet && c < f_count; ++c)
             for (int i = 0; i < f_cars[c].n_words; ++i, ++all) n += h.textLabelSet(f_cars[c].words[i].text, f_cars[c].words[i].words) != 0;
+        for (int q = 0; h.textLabelSet && q < f_part_count; ++q)
+            for (int i = 0; i < f_parts[q].n_words; ++i, ++all) n += h.textLabelSet(f_parts[q].words[i].text, f_parts[q].words[i].words) != 0;
         if (n > had) { say("names: %d of %d taken by the hook", n, all); had = n; }
         h.scriptWait(500);
     }
@@ -579,6 +612,17 @@ static void f_patch(uint8_t *b) {
     if (f_wants(2)) f_lights(b);
     for (int i = 0; i < f_count; ++i) if (f_cars[i].sound) f_sound(b, f_cars + i);
 }
+static void f_spoilers(uint8_t *b) {
+    const char *no; int i;
+    for (i = 0; i < f_count && sp_n < (int)(sizeof sp_cars / sizeof *sp_cars); ++i) if (f_cars[i].spoiler > 0) {
+        const FCar *c = f_cars + i; const float deg = c->spoiler_on ? .0174532925f : 0;          /* switched off: it is ours all the same and lies flat, or the game would lift it by 14 cm */
+        SpCar s = {c->code, c->spoiler, {c->hinge[0], c->hinge[1], c->hinge[2]}, c->cruise * deg, c->brake * deg, c->up / 3.6f, c->down / 3.6f, c->air / 3.6f}; sp_cars[sp_n++] = s;
+    }
+    if (!sp_n) return;
+    no = sp_install(b);
+    for (i = 0; i < f_count; ++i) if (f_cars[i].spoiler > 0) say("%s: spoiler: %s", f_cars[i].name, no ? no : f_cars[i].spoiler_on ? "moves with the speed" : "stays down");
+}
+static void f_spoiler_told(void) { const char *s = sp_n ? sp_told() : NULL; if (s) say("spoiler: %s", s); }
 static int f_roofed;
 static DWORD WINAPI f_thread(LPVOID x) {
     uint8_t *b = NULL; int i; (void)x;
@@ -587,8 +631,9 @@ static DWORD WINAPI f_thread(LPVOID x) {
     if (f_wants(0) && !f_roofed) f_roofs(b);
     Sleep(100);          /* cars with a .dll of their own put their code in first: ours goes in front of it and hands on */
     f_patch(b);
-    for (i = 0; i < 6000; ++i) { f_items(b); f_glow(b); if (f_wants(3) && i % 50 == 0) f_names(); Sleep(20); }          /* items before a save is read; a hook may come any moment */
-    for (i = 0;; ++i) { f_items(b); f_glow(b); if (f_wants(3) && i < 300) f_names(); Sleep(1000); }
+    f_spoilers(b);
+    for (i = 0; i < 6000; ++i) { f_items(b); f_glow(b); if (i % 50 == 0) { if (f_wants(3)) f_names(); f_spoiler_told(); } Sleep(20); }          /* items before a save is read; a hook may come any moment */
+    for (i = 0;; ++i) { f_items(b); f_glow(b); if (f_wants(3) && i < 300) f_names(); f_spoiler_told(); Sleep(1000); }
 }
 /* from the loader's DllMain: <mods>, and the loader's own module for the script hook */
 static void features_start(const wchar_t *dir, HMODULE self) {
