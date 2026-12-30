@@ -9,7 +9,7 @@ It adds cars in memory only, for offline play. Your game files are not changed.
 1. Close the game.
 2. If you have s21's CarLoader: delete s21carloader.dll from your mods folder (and s21carloader_ds.dll, if you
    have one). Two loaders must never be there together.
-3. Copy the contents of this "mods" folder into your mods folder:
+3. Get `Valet-1.0.zip` from [Releases](../../releases) and copy the contents of its `mods` folder into your mods folder:
 
        mods\valet.dll
        mods\s21carloader\s21build.exe
