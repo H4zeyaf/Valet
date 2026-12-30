@@ -12,12 +12,22 @@ Valet is a version of [s21's CarLoader 1.3](https://github.com/Parricidium/s21ca
 
 It adds cars for offline play only.
 
+## New in 1.1: cars with their own catalogue item
+
+A car no longer has to borrow one of the few unused items of the game. It names its own in a `valet.ini`, and Valet adds it in memory: registering at a Pay 'n' Spray, the mod shop, the price and the name. No code of your own: the car's `.dll` stays an empty switch (`src/loader/s21car_switch.c`). Engine sound, gauges, a soft top and lamps can be asked for in the same file.
+
+**How: [docs/valet-ini.md](docs/valet-ini.md)**
+
+- Tried in Tequila with one car: its own item (registered, still registered after a restart, mod shop, name), engine sound, soft top and points of light. Not tried: gauges and `valet_lights.txt`, and the new features on other ports.
+- Cars without a `valet.ini` work as they did in 1.0.
+- **A saved game that owns such a car needs Valet and that car.** Sell or get rid of the car before removing either; what the game does with such a save otherwise is not tested.
+
 ## Install
 
 1. Close the game.
 2. If you have s21's CarLoader: delete s21carloader.dll from your mods folder (and s21carloader_ds.dll, if you
    have one). Two loaders must never be there together.
-3. Get `Valet-1.0.zip` from [Releases](../../releases) and copy the contents of its `mods` folder into your mods folder:
+3. Get `Valet-1.1.zip` from [Releases](../../releases) and copy the contents of its `mods` folder into your mods folder:
 
        mods\valet.dll
        mods\s21carloader\s21build.exe
@@ -56,10 +66,10 @@ To go back: delete valet.dll and put s21carloader.dll back.
 
 ## Build
 
-With MinGW-w64 gcc, from the repository's folder (`s21carloader.c` takes in `dstorage.c`):
+With MinGW-w64 gcc, from the repository's folder (`s21carloader.c` takes in `dstorage.c` and `features.c`):
 
 ```
-gcc -O2 -Wall -Wextra -shared -static -s -o valet.dll src/loader/s21carloader.c -luser32 -lpsapi
+gcc -O2 -mcx16 -Wall -Wextra -shared -static -s -o valet.dll src/loader/s21carloader.c -luser32 -lpsapi
 ```
 
 `s21build.exe` is s21's, unchanged; its source is in `src/builder`. Licences of what it is built from: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

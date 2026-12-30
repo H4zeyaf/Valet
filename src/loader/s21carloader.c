@@ -662,6 +662,7 @@ static void game_already_there(void) {
 /* ---- startup ---- */
 
 #include "dstorage.c"
+#include "features.c"
 
 /* Runs s21build.exe and waits for it: it rebuilds the patches only when the cars or their files changed. Its output
  * goes to s21carloader\s21build_sortie.txt. */
@@ -715,6 +716,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     g_log = _wfopen(path, L"w");
     _snwprintf(g_colour_file, MAX_PATH + 300, L"%ls\\s21carloader\\couleur_jantes.txt", dir);
     build_patches(dir);
+    features_start(dir, self);
 
     WIN32_FIND_DATAW fd;
     _snwprintf(path, MAX_PATH + 300, L"%ls\\s21carloader\\cache\\*.carpatch", dir);
