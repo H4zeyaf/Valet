@@ -2,7 +2,7 @@
 
 **Add-on cars made easy: build your car once, and it loads under the old layers and the native ports alike.** No patching for each port, no second plugin, no replacing game files. A car is one folder and one small `.dll` in your mods folder.
 
-Valet is a version of [s21's CarLoader 1.3](https://github.com/Parricidium/s21carloader) for GTA VI on PC, shared with s21's OK. **All of the car loading is s21's work**; Valet makes it work with the native ports too.
+Valet is a version of [s21's CarLoader 1.3](https://github.com/Parricidium/s21carloader) for GTA VI on PC. **All of the car loading is s21's work**; Valet makes it work with the native ports too.
 
 ## For modders
 
