@@ -706,6 +706,7 @@ static void build_patches(const wchar_t *dir) {
         CloseHandle(pi.hProcess);
     }
     if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
+    if (tell_if_no_game(dir, out)) say("game folder: not found, the player is told");
 }
 
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {

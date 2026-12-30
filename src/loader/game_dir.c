@@ -137,3 +137,36 @@ static int find_game_dir(const wchar_t *mods, wchar_t *out, const char **how) {
     if (!game_written(mods) && game_nearby(mods, out)) return *how = "found near the mods folder", 1;
     return 0;
 }
+
+/* ---- telling the player. The builder says in its output when it found no game: then a window says what to do.
+ * From a thread of its own, so the game's start doesn't wait for it, and without a script hook. */
+#ifndef GAME_BOX
+#define GAME_BOX(text) MessageBoxW(NULL, text, L"Valet", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND)
+#endif
+static wchar_t g_no_game[GAME_PATH + 512];
+
+static DWORD WINAPI say_no_game(LPVOID x) {
+    (void)x;
+    GAME_BOX(g_no_game);
+    return 0;
+}
+
+/* 1: the builder's output says it found no game, and the player is told */
+static int tell_if_no_game(const wchar_t *mods, const wchar_t *output) {
+    static char text[16384];
+    FILE *f = _wfopen(output, L"rb");
+    if (!f) return 0;
+    size_t n = fread(text, 1, sizeof text - 1, f);
+    fclose(f);
+    text[n] = 0;
+    if (!strstr(text, "game's folder is not found")) return 0;
+    _snwprintf(g_no_game, GAME_PATH + 511,
+               L"Valet could not find your game, so new or changed add-on cars were not built.\n\n"
+               L"Open (or create) this file:\n%ls\\s21carloader\\s21carloader.ini\n\n"
+               L"Add this line, with the folder that holds game_scarlett_master.exe:\ngame=D:\\your\\game\\folder\n\n"
+               L"Then start the game again.", mods);
+    g_no_game[GAME_PATH + 511] = 0;
+    HANDLE t = CreateThread(NULL, 0, say_no_game, NULL, 0, NULL);
+    if (t) CloseHandle(t);
+    return 1;
+}
