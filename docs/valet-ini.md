@@ -56,6 +56,29 @@ The game has a part for this that it no longer runs: it goes to every car whose 
 
 A player's `<car>.ini` can keep it down: `[spoiler]` `on=0`.
 
+### [dents]
+
+```ini
+[dents]
+print=66f3e931   ; which car: FNV-1a (32 bit words) over the undamaged corners in the far model's crash table
+ends=0.4         ; share of a dent that shows at the front and rear
+middle=0.8       ; and at the doors. 1 = as the game has it, 0 = none
+```
+
+The game dents every car alike. `print` changes whenever the car's crash zones change. A player's `<car>.ini` can set `ends` and `middle`.
+
+### [keep]
+
+Parts that never come off in a crash.
+
+```ini
+[keep]
+print=66f3e931   ; which car, the same number as in [dents]
+joints=5 17 44 48   ; up to 6 joint numbers of your model whose parts stay on
+```
+
+In your model, give each of these parts the strength -2 in its part record: no car of the game has that value. Both are needed, because the game has more than one way of taking a part off. Don't remove the model's flag 4 from a part instead: the game crashes. Cars without `[keep]` are not touched.
+
 ## Lights: valet_lights.txt
 
 Your own lamps' strength, reach and size. `[lights]` in the player's `<car>.ini` scales a group.

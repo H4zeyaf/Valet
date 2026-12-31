@@ -53,14 +53,15 @@ static void sp_move(uint8_t *part, float seconds) {
     sp_note(SP_RUNS); ++sp_runs; id = *(uint32_t *)(veh + 0x9c); joint = sp_joint(veh); if (joint < 0) { sp_note(SP_NO_JOINT); return; }
     inst = SP_CALL(0x4e25990, uint8_t *(*)(uint32_t))(id); if (!inst || !(inst = *(uint8_t **)(inst + 0x18)) || !*(void **)(inst + 0x170)) { sp_note(SP_NO_BODY); return; }          /* far away: no joints to turn */
     if (!(body = *(void **)(veh + 0x38))) { sp_note(SP_NO_BODY); return; }          /* being loaded */
-    if (part[0x24] == 1) {
+    if (part[0x24] != 1) sp_note(SP_OFF);          /* the game thinks it broken: only told in the log, a knock does not stop it */
+    {
         float speed; int on; memset(v, 0, sizeof v); memset(pedals, 0, sizeof pedals);
         SP_CALL(0x26db50, void (*)(float *, void *, uint32_t))(v, body, 0x1bc00);          /* where it goes first, then whose: the other way round it writes over the body (build 05 of Valet: crash while loading) */ speed = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); on = SP_CALL(0x4eb3750, void *(*)(uint32_t))(id) != NULL;
         if (on) { uint8_t *d = SP_CALL(0x4ec2d10, uint8_t *(*)(uint32_t))(id); if (d) SP_CALL(0x4fcf970, void (*)(void *, float *))(d, pedals); } else sp_note(SP_NO_DRIVER);
         { const float *f = (const float *)(veh + 0x50); want = sp_wanted(c, up, speed, on && v[0] * f[0] + v[1] * f[1] + v[2] * f[2] > .8f, pedals[4]); }
         if (speed > sp_fast) sp_fast = speed;
         if (speed >= c->up) sp_note(SP_FAST);
-    } else { *up = 0; sp_note(SP_OFF); }
+    }
     if (((uint8_t (*)(void *, int))(*(void ***)veh)[0x480 / 8])(veh, 0)) { sp_note(SP_HELD); SP_CALL(0x4551d20, void (*)(void *, int))(veh, 1); return; }          /* as the game's own does */
     SP_CALL(0x4551d20, void (*)(void *, int))(veh, 0);
     if (!(dt > 0)) dt = 0;

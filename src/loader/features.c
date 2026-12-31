@@ -41,6 +41,8 @@ typedef struct {
     int item_told, item_bad, id_told, unlock_told;
     char id[96];                                      /* the item's internal name: its code is the hash of it */
     int spoiler, spoiler_on; float hinge[3], cruise, brake, up, down, air;          /* the joint it hangs on (0: none), degrees, km/h */
+    uint32_t keep; int keep_joint[6], keep_n;          /* [keep] of valet.ini, see keep.h */
+    uint32_t dents; float dents_ends, dents_middle;          /* print of the undamaged corners (0: dents as the game makes them), see dents.h */
 } FCar;
 static FCar *f_cars;
 static int f_count;
@@ -152,6 +154,11 @@ static int f_read_car(FCar *c, const char *mods, const char *name) {
     { static const char *const key[] = {"cruise", "brake", "up", "down", "air"}, *const usual[] = {"16", "26.5", "65", "50", "50"}; float *const to[] = {&c->cruise, &c->brake, &c->up, &c->down, &c->air};
       for (int i = 0; i < 5; ++i) { f_ini(ini, "spoiler", key[i], usual[i], v, sizeof v); *to[i] = (float)atof(v); } }
     f_setting(players, ini, "spoiler", "on", "1", v, sizeof v); c->spoiler_on = atoi(v) != 0;
+    c->dents = (uint32_t)f_hex(ini, "dents", "print");
+    c->keep = (uint32_t)f_hex(ini, "keep", "print"); f_ini(ini, "keep", "joints", "", v, sizeof v);
+    { char *p = v, *end; while (c->keep_n < 6) { const long j = strtol(p, &end, 10); if (end == p) break; c->keep_joint[c->keep_n++] = (int)j; p = end; } }
+    f_setting(players, ini, "dents", "ends", "1", v, sizeof v); c->dents_ends = (float)atof(v); f_setting(players, ini, "dents", "middle", "1", v, sizeof v); c->dents_middle = (float)atof(v);
+    if (!(c->dents_ends >= 0 && c->dents_ends <= 1 && c->dents_middle >= 0 && c->dents_middle <= 1)) { say("%s: [dents] ends and middle go from 0 (stiff) to 1 (as the game has it), left alone", name); c->dents = 0; }
     f_ini(ini, "item", "id", "", c->id, sizeof c->id);
     c->item = (uint32_t)f_hex(ini, "item", "code");
     if (*c->id && c->item && c->item != f_name_code(c->id)) { say("%s: [item] code %08x is not the hash of id %s (%08x), no item of its own", name, c->item, c->id, f_name_code(c->id)); c->item = 0; *c->id = 0; }
@@ -623,6 +630,21 @@ static void f_spoilers(uint8_t *b) {
     for (i = 0; i < f_count; ++i) if (f_cars[i].spoiler > 0) say("%s: spoiler: %s", f_cars[i].name, no ? no : f_cars[i].spoiler_on ? "moves with the speed" : "stays down");
 }
 static void f_spoiler_told(void) { const char *s = sp_n ? sp_told() : NULL; if (s) say("spoiler: %s", s); }
+#include "dents.h"
+#include "keep.h"
+static void f_dents(uint8_t *b) {
+    const char *no; int i;
+    for (i = 0; i < f_count && dn_n < (int)(sizeof dn_cars / sizeof *dn_cars); ++i) if (f_cars[i].dents && (f_cars[i].dents_ends < 1 || f_cars[i].dents_middle < 1)) { DnCar d = {f_cars[i].name, f_cars[i].dents, f_cars[i].dents_ends, f_cars[i].dents_middle}; dn_cars[dn_n++] = d; }
+    if (!dn_n) return;
+    no = dn_install(b); if (no) say("dents: %s", no); else for (i = 0; i < dn_n; ++i) say("%s: dents: %.0f%% of them at the ends, %.0f%% in the middle", dn_cars[i].name, dn_cars[i].ends * 100, dn_cars[i].middle * 100);
+}
+static void f_keep(uint8_t *b) {
+    const char *no; int i, k;
+    for (i = 0; i < f_count && kp_n < (int)(sizeof kp_cars / sizeof *kp_cars); ++i) if (f_cars[i].keep && f_cars[i].keep_n) { KpCar c = {f_cars[i].keep, {0}, f_cars[i].keep_n}; for (k = 0; k < c.n; ++k) c.joint[k] = f_cars[i].keep_joint[k]; kp_cars[kp_n++] = c; }
+    if (!kp_n) return;          /* no car asks: the game's code stays as it is */
+    no = kp_install(b); say("kept parts: %s", no ? no : "ready");
+}
+static void f_told(void) { const char *s; if ((s = kp_told())) say("kept parts: %s", s); f_spoiler_told(); if ((s = dn_told())) say("dents: %s", s); if ((s = dn_watch())) say("dents: %s", s); }
 static int f_roofed;
 static DWORD WINAPI f_thread(LPVOID x) {
     uint8_t *b = NULL; int i; (void)x;
@@ -632,8 +654,10 @@ static DWORD WINAPI f_thread(LPVOID x) {
     Sleep(100);          /* cars with a .dll of their own put their code in first: ours goes in front of it and hands on */
     f_patch(b);
     f_spoilers(b);
-    for (i = 0; i < 6000; ++i) { f_items(b); f_glow(b); if (i % 50 == 0) { if (f_wants(3)) f_names(); f_spoiler_told(); } Sleep(20); }          /* items before a save is read; a hook may come any moment */
-    for (i = 0;; ++i) { f_items(b); f_glow(b); if (f_wants(3) && i < 300) f_names(); f_spoiler_told(); Sleep(1000); }
+    f_dents(b);
+    f_keep(b);
+    for (i = 0; i < 6000; ++i) { f_items(b); f_glow(b); if (i % 50 == 0) { if (f_wants(3)) f_names(); f_told(); } Sleep(20); }          /* items before a save is read; a hook may come any moment */
+    for (i = 0;; ++i) { f_items(b); f_glow(b); if (f_wants(3) && i < 300) f_names(); f_told(); Sleep(1000); }
 }
 /* from the loader's DllMain: <mods>, and the loader's own module for the script hook */
 static void features_start(const wchar_t *dir, HMODULE self) {
