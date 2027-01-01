@@ -47,12 +47,15 @@ static void sp_put(const SpCar *c, uint8_t *veh, int joint, float tilt) {
     sp_place(c, p, tilt, m); SP_CALL(0x40a9890, void (*)(void *, int, float *))(who, joint, m); SP_CALL(0x2511920, void (*)(void *, int, void *))(*who, joint, *who);
     if (tilt) sp_note(SP_TURNED);
 }
+/* set by features.c: asked every frame for every car whose spoiler moves (refit.h) */
+static void (*sp_look)(uint8_t *inst);
 static void sp_move(uint8_t *part, float seconds) {
     uint8_t *veh = *(uint8_t **)(part + 0x10), *inst; const SpCar *c = sp_car(veh); int joint; uint32_t id; float *up = (float *)(part + 0x18), *tilt = (float *)(part + 0x20), was = *tilt, dt = seconds, want = 0, step; void *body; uint32_t *told = (uint32_t *)(part + 0x1c), tell; _Alignas(16) float v[4], pedals[8];
     sp_next(part, seconds); if (!c) return;
     sp_note(SP_RUNS); ++sp_runs; id = *(uint32_t *)(veh + 0x9c); joint = sp_joint(veh); if (joint < 0) { sp_note(SP_NO_JOINT); return; }
     inst = SP_CALL(0x4e25990, uint8_t *(*)(uint32_t))(id); if (!inst || !(inst = *(uint8_t **)(inst + 0x18)) || !*(void **)(inst + 0x170)) { sp_note(SP_NO_BODY); return; }          /* far away: no joints to turn */
     if (!(body = *(void **)(veh + 0x38))) { sp_note(SP_NO_BODY); return; }          /* being loaded */
+    if (sp_look) sp_look(inst);          /* here, where the log says the game really comes by; the late place may not be run for every car */
     if (part[0x24] != 1) sp_note(SP_OFF);          /* the game thinks it broken: only told in the log, a knock does not stop it */
     {
         float speed; int on; memset(v, 0, sizeof v); memset(pedals, 0, sizeof pedals);
@@ -76,7 +79,9 @@ static void sp_move(uint8_t *part, float seconds) {
 }
 static void sp_late(uint8_t *part) {
     uint8_t *veh = *(uint8_t **)(part + 0x10), *inst; const SpCar *c = sp_car(veh); const float tilt = *(float *)(part + 0x20); int joint; sp_next_late(part);
-    if (!c || tilt == 0 || (joint = sp_joint(veh)) < 0 || !(inst = SP_CALL(0x4e25990, uint8_t *(*)(uint32_t))(*(uint32_t *)(veh + 0x9c))) || !(inst = *(uint8_t **)(inst + 0x18)) || !*(void **)(inst + 0x170)) return;
+    if (!c || !(inst = SP_CALL(0x4e25990, uint8_t *(*)(uint32_t))(*(uint32_t *)(veh + 0x9c))) || !(inst = *(uint8_t **)(inst + 0x18)) || !*(void **)(inst + 0x170)) return;
+    if (sp_look && *(void **)(veh + 0x38)) sp_look(inst);
+    if (tilt == 0 || (joint = sp_joint(veh)) < 0) return;
     sp_put(c, veh, joint, tilt);
 }
 /* one line for the log whenever something new was seen, else NULL. Ask once a second or so */

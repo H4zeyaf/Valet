@@ -12,6 +12,16 @@ Valet is a version of [s21's CarLoader 1.3](https://github.com/Parricidium/s21ca
 
 It adds cars for offline play only.
 
+## New in 1.4
+
+- **A parked car**, `[parked]` in `valet.ini`: your car stands at a place of your choice on the map, so players need no menu to get one. Needs a script hook. Tried on a made-up world, not in the game yet; the R8's and GT63's own plugins do it the same way.
+- **Shop parts come back after a repair**: a car's own bumper or hood that fell off is fitted again, about a fifth of a second after the repair. Needs ViceHook 0.9.0 or newer.
+- **More from a car's own shop parts**: up to 48 of them, colours too, and a part that copies an item no shop sells can take its price from another (`prices=`).
+- **Lights that cast shadows**, `how` in `valet_lights.txt`.
+- Fixed: with `[dents]`, a later bump made older dents shrink.
+
+Tried in Tequila with one car, not on other ports. See [docs/valet-ini.md](docs/valet-ini.md).
+
 ## New in 1.3
 
 - **Firmer bodywork**, `[dents]` in `valet.ini`: a car shows only a share of its dents.
@@ -23,7 +33,7 @@ Tried in Tequila with one car, not on other ports. See [docs/valet-ini.md](docs/
 ## New in 1.2
 
 - **No folder to write down.** Valet learns the game's folder from the running game, so `s21carloader.ini` needs no `game=` line. If it can't, it looks for a folder near the mods folder that holds `game_scarlett_master.exe`, and a `game=` line still works. Tried in Tequila with no line: the folder came from the layer. If nothing finds the game, a popup says what to write and where (tried outside the game only).
-- **Mod shop parts of a car's own**, `[part1]` to `[part24]` in `valet.ini`. Tried in Tequila: right names in the shop.
+- **Mod shop parts of a car's own**, `[part1]` to `[part24]` (48 from 1.4 on) in `valet.ini`. Tried in Tequila: right names in the shop.
 - **A rear spoiler that moves with the speed**, `[spoiler]`. Tried in Tequila: it goes up while driving.
 - **Lamps** can keep lighting smoke, and a light can be told by its place on the joint. Not tried in the game.
 
