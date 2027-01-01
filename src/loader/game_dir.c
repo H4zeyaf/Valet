@@ -1,8 +1,9 @@
 /* Where the game's files are, so that nobody has to write it in s21carloader.ini. Taken in by s21carloader.c.
- * The loader runs inside the game, so it can ask: what the layer was told (LARP_GAME_DIR), where the game's program
- * was loaded from, what the command line names, where the program works from. The answer goes to s21build.exe.
- * Only when none of that says anything, and the player has written no game= line, is a folder near the mods folder
- * looked for. A folder counts only if it holds game_scarlett_master.exe. */
+ * The loader runs inside the game, so it asks there first: what the layer was told (LARP_GAME_DIR), where the game's
+ * program was loaded from, what the command line names, where the program works from. Then what is written down: the
+ * player's game= line, what ViceHook was told, the folder picked in a launcher. Last, a folder near the mods folder.
+ * Each place only counts if its folder holds game_scarlett_master.exe: a wrong one is passed over, never an end.
+ * The answer goes to s21build.exe. */
 
 #define GAME_EXE L"game_scarlett_master.exe"
 #define GAME_PATH 1024
@@ -41,26 +42,130 @@ static int game_at(const wchar_t *what, wchar_t *out) {
     return 1;
 }
 
-/* the player's own line, which the builder reads. 1: there is one */
-static int game_written(const wchar_t *mods) {
-    static const wchar_t *const names[] = {L"s21carloader.ini", L"s21carloader.ini.txt"};
-    for (int i = 0; i < 2; i++) {
-        wchar_t p[GAME_PATH];
-        _snwprintf(p, GAME_PATH - 1, L"%ls\\s21carloader\\%ls", mods, names[i]);
-        p[GAME_PATH - 1] = 0;
-        FILE *f = _wfopen(p, L"rb");
-        if (!f) continue;
-        char text[4096];
-        size_t n = fread(text, 1, sizeof text - 1, f);
-        fclose(f);
-        /* also a file saved as UTF-16: the zeros between the letters are left out */
-        size_t k = 0;
-        for (size_t j = 0; j < n; j++)
-            if (text[j] && text[j] != ' ' && text[j] != '\t') text[k++] = (char)tolower((unsigned char)text[j]);
-        text[k] = 0;
-        if (strstr(text, "game=")) return 1;
+/* a text file, whatever it was saved as. The caller's until the next call. NULL: not there */
+static wchar_t *text_file(const wchar_t *path) {
+    static char raw[262144 + 2];
+    static wchar_t text[262144 + 1];
+    FILE *f = _wfopen(path, L"rb");
+    if (!f) return NULL;
+    size_t n = fread(raw, 1, 262144, f);
+    fclose(f);
+    raw[n] = raw[n + 1] = 0;
+    if (n >= 2 && (uint8_t)raw[0] == 0xff && (uint8_t)raw[1] == 0xfe) {
+        n = n / 2 - 1;
+        memcpy(text, raw + 2, n * 2);
+    } else {
+        int skip = n >= 3 && !memcmp(raw, "\xef\xbb\xbf", 3) ? 3 : 0;
+        int w = n > (size_t)skip ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, raw + skip, (int)n - skip, text, 262144) : 0;
+        if (!w && n > (size_t)skip) w = MultiByteToWideChar(CP_ACP, 0, raw + skip, (int)n - skip, text, 262144);
+        n = (size_t)w;
+    }
+    text[n] = 0;
+    return text;
+}
+
+/* the game= lines of an ini file. section: only those below it, NULL: all. 1: out has the folder; *wrong: a line that names none */
+static int game_line(const wchar_t *path, const wchar_t *section, wchar_t *out, int *wrong) {
+    wchar_t *t = text_file(path);
+    int in = !section;
+    while (t && *t) {
+        wchar_t *next = t + wcscspn(t, L"\r\n");
+        if (*next) *next++ = 0;
+        while (*t == L' ' || *t == L'\t') t++;
+        if (*t == L'[') in = !section || !_wcsnicmp(t + 1, section, wcslen(section));
+        else if (in && !_wcsnicmp(t, L"game", 4)) {
+            wchar_t *v = t + 4;
+            while (*v == L' ' || *v == L'\t') v++;
+            if (*v == L'=') {
+                do v++; while (*v == L' ' || *v == L'\t');
+                size_t n = wcslen(v);
+                while (n && (v[n - 1] == L' ' || v[n - 1] == L'\t')) v[--n] = 0;
+                if (game_at(v, out)) return 1;
+                if (n) *wrong = 1;
+            }
+        }
+        t = next;
     }
     return 0;
+}
+
+/* a text of a JSON file by its name, wherever it stands in it */
+static int json_text(const wchar_t *t, const wchar_t *name, wchar_t *out, size_t cap) {
+    size_t n = wcslen(name);
+    const wchar_t *start = t;
+    for (; (t = wcsstr(t, name)); t += n) {
+        if (t == start || t[-1] != L'"' || t[n] != L'"') continue;
+        const wchar_t *v = t + n + 1;
+        v += wcsspn(v, L" \t\r\n");
+        if (*v != L':') continue;
+        v++;
+        v += wcsspn(v, L" \t\r\n");
+        if (*v != L'"') return 0;
+        size_t k = 0;
+        for (v++; *v && *v != L'"' && k + 1 < cap; v++) {
+            if (*v != L'\\') { out[k++] = *v; continue; }
+            if (!*++v) return 0;
+            if (*v == L'u') {
+                wchar_t hex[5] = {0}, *end;
+                for (int i = 0; i < 4 && v[1]; i++) hex[i] = *++v;
+                out[k++] = (wchar_t)wcstoul(hex, &end, 16);
+            } else out[k++] = *v;          /* a path has no other than \\ \/ and \" */
+        }
+        out[k] = 0;
+        return *v == L'"';
+    }
+    return 0;
+}
+
+/* the folder the player picked in a launcher. The launcher of the layer that runs now goes before all others; if that
+ * can't be told, they have to agree */
+static int game_of_launcher(wchar_t *out) {
+    static wchar_t dir[GAME_PATH], p[2 * GAME_PATH], v[GAME_PATH], layer[GAME_PATH], got[GAME_PATH], self[GAME_PATH];
+    int found = 0, differ = 0;
+    DWORD n = GetModuleFileNameW(NULL, self, GAME_PATH);
+    if (!n || n >= GAME_PATH) self[0] = 0;
+    /* VODKA, VODKA Continued, Tequila and what else is made from them: %APPDATA%\<launcher>\launcher-config.json */
+    n = GetEnvironmentVariableW(L"APPDATA", dir, GAME_PATH);
+    if (n && n < GAME_PATH) {
+        WIN32_FIND_DATAW fd;
+        _snwprintf(p, 2 * GAME_PATH - 1, L"%ls\\*", dir);
+        HANDLE find = FindFirstFileW(p, &fd);
+        if (find != INVALID_HANDLE_VALUE) {
+            do {
+                if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
+                _snwprintf(p, 2 * GAME_PATH - 1, L"%ls\\%ls\\launcher-config.json", dir, fd.cFileName);
+                if (GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES) continue;
+                const wchar_t *t = text_file(p);
+                if (!t || !json_text(t, L"gameDir", v, GAME_PATH) || !game_at(v, got)) continue;
+                if (json_text(t, L"larpExe", v, GAME_PATH) && (n = GetFullPathNameW(v, GAME_PATH, layer, NULL)) && n < GAME_PATH) {
+                    wchar_t *end = wcsrchr(layer, L'\\');
+                    if (end && !_wcsnicmp(layer, self, (size_t)(end - layer) + 1)) {          /* the running program is in its folder */
+                        FindClose(find);
+                        return wcscpy(out, got), 1;
+                    }
+                }
+                if (found++ && _wcsicmp(out, got)) differ = 1;
+                wcscpy(out, got);
+            } while (FindNextFileW(find, &fd));
+            FindClose(find);
+        }
+    }
+    n = GetEnvironmentVariableW(L"LOCALAPPDATA", dir, GAME_PATH);
+    if (n && n < GAME_PATH) {
+        _snwprintf(p, 2 * GAME_PATH - 1, L"%ls\\darner\\game-folder.txt", dir);
+        wchar_t *t = text_file(p);
+        if (t) {
+            t[wcscspn(t, L"\r\n")] = 0;
+            if (game_at(t, got)) {
+                const wchar_t *name = wcsrchr(self, L'\\');
+                if (name && !_wcsnicmp(name + 1, L"darner", 6)) return wcscpy(out, got), 1;
+                if (found++ && _wcsicmp(out, got)) differ = 1;
+                wcscpy(out, got);
+            }
+        }
+    }
+    if (differ) say("game folder: the launchers on this PC name different ones, none of them taken");
+    return found && !differ;
 }
 
 /* a folder beside the mods folder, or beside one above it, that holds the game. Only if it is the only one there */
@@ -134,7 +239,32 @@ static int find_game_dir(const wchar_t *mods, wchar_t *out, const char **how) {
     n = GetCurrentDirectoryW(32768, v);
     if (n && n < 32768 && game_at(v, out)) return *how = "the folder the game works from", 1;
 
-    if (!game_written(mods) && game_nearby(mods, out)) return *how = "found near the mods folder", 1;
+    wchar_t p[GAME_PATH];
+    int wrong = 0;
+    static const wchar_t *const names[] = {L"s21carloader.ini", L"s21carloader.ini.txt"};
+    for (int i = 0; i < 2; i++) {
+        _snwprintf(p, GAME_PATH - 1, L"%ls\\s21carloader\\%ls", mods, names[i]);
+        p[GAME_PATH - 1] = 0;
+        if (game_line(p, NULL, out, &wrong)) return *how = "s21carloader.ini", 1;
+    }
+    if (wrong) say("game folder: the game= line in s21carloader.ini names a folder without " "game_scarlett_master.exe, looking elsewhere");
+
+    n = GetEnvironmentVariableW(L"VICEHOOK_GAME_DIR", v, 32768);
+    if (n && n < 32768 && game_at(v, out)) return *how = "told to ViceHook", 1;
+    _snwprintf(p, GAME_PATH - 1, L"%ls\\ViceHook.ini", mods);
+    p[GAME_PATH - 1] = 0;
+    if (game_line(p, L"vicerpf]", out, &wrong)) return *how = "ViceHook.ini", 1;
+
+    n = GetEnvironmentVariableW(L"LOCALAPPDATA", v, 32768);
+    if (n && n < GAME_PATH - 32) {          /* what ViceHook's installer asked for */
+        wcscat(v, L"\\ViceHook\\installer.json");
+        const wchar_t *t = text_file(v);
+        if (t && (json_text(t, L"game", p, GAME_PATH) || json_text(t, L"gameDir", p, GAME_PATH)) && game_at(p, out)) return *how = "told to ViceHook's installer", 1;
+    }
+
+    if (game_of_launcher(out)) return *how = "picked in the launcher", 1;
+
+    if (game_nearby(mods, out)) return *how = "found near the mods folder", 1;
     return 0;
 }
 

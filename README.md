@@ -12,6 +12,13 @@ Valet is a version of [s21's CarLoader 1.3](https://github.com/Parricidium/s21ca
 
 It adds cars for offline play only.
 
+## New in 1.5
+
+- **More ways to find the game's folder.** If the running game doesn't say, Valet takes your `game=` line, what ViceHook was told, the folder you picked in your launcher (VODKA, Tequila, Darner), or a folder near the mods folder.
+- Fixed: a wrong `game=` line no longer stops the search. A place without `game_scarlett_master.exe` is passed over, and the log says so.
+
+The new places are tried on made-up folders, not in the game yet.
+
 ## New in 1.4
 
 - **A parked car**, `[parked]` in `valet.ini`: your car stands at a place of your choice on the map, so players need no menu to get one. Needs a script hook. Tried on a made-up world, not in the game yet; the R8's and GT63's own plugins do it the same way.
